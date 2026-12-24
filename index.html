@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Люблю тебя</title>
+  <script src="https://telegram.org"></script>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: #09090b;
+      color: #e4e4e7;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      overflow: hidden;
+      font-family: monospace;
+    }
+    canvas {
+      display: block;
+    }
+    .code-window {
+      width: 86%;
+      max-width: 360px;
+      background: #141418;
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-top: 8px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.7);
+      font-size: 11px;
+      line-height: 1.45;
+      color: #a9b1d6;
+    }
+    .dots {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 8px;
+      align-items: center;
+      color: #565f89;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; }
+    .red { background: #f7768e; }
+    .yellow { background: #e0af68; }
+    .green { background: #9ece6a; }
+    .kw { color: #bb9af7; }
+    .fn { color: #7aa2f7; }
+    .num { color: #ff9e64; }
+  </style>
+</head>
+<body>
+
+<canvas id="sceneCanvas"></canvas>
+
+<div class="code-window">
+  <div class="dots">
+    <span class="dot red"></span>
+    <span class="dot yellow"></span>
+    <span class="dot green"></span>
+    <span style="margin-left: 6px;">smoke.py — main()</span>
+  </div>
+  <div><span class="kw">def</span> <span class="fn">shade</span>(normal, light=(-<span class="num">0.45</span>, -<span class="num">0.70</span>, <span class="num">0.55</span>)):</div>
+  <div style="padding-left: 14px;">diffuse = max(<span class="num">0.0</span>, dot(normal, light))</div>
+  <div style="padding-left: 14px;">rim = (<span class="num">1</span> - abs(normal.y)) ** <span class="num">2</span> * <span class="num">0.35</span></div>
+  <div style="padding-left: 14px;"><span class="kw">return</span> <span class="num">0.10</span> + <span class="num">0.78</span> * diffuse + rim</div>
+</div>
+
+<script>
+  if (window.Telegram && window.Telegram.WebApp) {
+    window.Telegram.WebApp.ready();
+    window.Telegram.WebApp.expand();
+  }
+
+  const canvas = document.getElementById('sceneCanvas');
+  const ctx = canvas.getContext('2d');
+
+  const size = Math.min(window.innerWidth, 380);
+  canvas.width = size;
+  canvas.height = Math.floor(size * 0.95);
+
+  const phrase = "люблю•тебя•";
+  let time = 0;
+
+  const tilt = -0.32;
+  const cosT = Math.cos(tilt);
+  const sinT = Math.sin(tilt);
+
+  function render() {
+    ctx.fillStyle = '#09090b';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const step = 7;
+    const cols = Math.floor(canvas.width / step);
+    const rows = Math.floor(canvas.height / step);
+    ctx.font = 'bold 8px monospace';
+    ctx.textBaseline = 'top';
+
+    const radius = 0.14;
+    const halfLen = 0.85;
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const sx = (c / cols - 0.5) * 2.6;
+        const sy = -(r / rows - 0.65) * 2.6;
+
+        const lx = sx * cosT - sy * sinT;
+        const ly = sx * sinT + sy * cosT;
+
+        const ch = phrase[(r * cols + c) % phrase.length];
+        let drawn = false;
+
+        // 1. Отрисовка 3D-цилиндра сигареты
+        if (Math.abs(lx) <= halfLen && Math.abs(ly) <= radius) {
+          const lz = Math.sqrt(Math.max(0, radius * radius - ly * ly));
+
+          const ny = ly / radius;
+          const nz = lz / radius;
+          const diffuse = Math.max(0, ny * 0.65 + nz * 0.75);
+          const rim = Math.pow(1 - Math.abs(ny), 2) * 0.3;
+          const brightness = Math.min(1, 0.22 + 0.78 * diffuse + rim);
+
+          let red, green, blue;
+
+          if (lx < -0.35) {
+            // Фильтр
+            red = Math.floor(235 * brightness);
+            green = Math.floor(145 * brightness);
+            blue = Math.floor(65 * brightness);
+          } else if (lx > halfLen - 0.11) {
+            // Тлеющий кончик
+            const glow = 0.8 + 0.2 * Math.sin(time * 3 + sy * 15);
+            red = Math.min(255, Math.floor(255 * glow));
+            green = Math.floor((65 + 45 * Math.sin(time * 4 + lx * 20)) * glow);
+            blue = Math.floor(20 * glow);
+          } else {
+            // Белая бумага сигареты
+            const val = Math.floor(245 * brightness);
+            red = val;
+            green = val;
+            blue = Math.min(255, val + 8);
+          }
+
+          ctx.fillStyle = `rgb(${red}, ${green}, ${blue})`;
+          ctx.fillText(ch, c * step, r * step);
+          drawn = true;
+        }
+
+        // 2. Отрисовка поднимающегося пара / дыма от кончика сигареты
+        if (!drawn) {
+          const tipX = halfLen * cosT;
+          const tipY = -halfLen * sinT;
+
+          const dy = sy - tipY;
+
+          if (dy > 0.02 && dy < 1.55) {
+            const wave1 = Math.sin(dy * 5.5 - time * 2.2) * (0.06 + dy * 0.18);
+            const wave2 = Math.cos(dy * 9.0 - time * 1.5) * (0.03 + dy * 0.08);
+            const smokeCenterX = tipX + wave1 + wave2 + dy * 0.12;
+
+            const smokeWidth = 0.07 + dy * 0.24;
+            const distFromCenter = Math.abs(sx - smokeCenterX);
+
+            if (distFromCenter < smokeWidth) {
+              const radialFade = 1 - distFromCenter / smokeWidth;
+              const heightFade = Math.sin((dy / 1.55) * Math.PI);
+              const swirl = 0.65 + 0.35 * Math.sin(sx * 18 + dy * 12 - time * 3);
+              const alpha = radialFade * heightFade * swirl;
+
+              if (alpha > 0.14) {
+                const lum = Math.floor(195 * alpha + 35);
+                ctx.fillStyle = `rgb(${lum}, ${lum}, ${Math.min(255, lum + 18)})`;
+                ctx.fillText(ch, c * step, r * step);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    time += 0.05;
+    requestAnimationFrame(render);
+  }
+
+  render();
+</script>
+</body>
+</html>
+
+
